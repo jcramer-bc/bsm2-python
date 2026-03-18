@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BSM1 Wastewater Treatment Simulator</title>
+  <!-- Bootstrap 5 -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+  />
+  <!-- Bootstrap Icons -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+    rel="stylesheet"
+  />
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <!-- Pyodide -->
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.27.3/full/pyodide.js"></script>
+
+  <style>
+    :root {
+      --primary: #1565c0;
+      --secondary: #0288d1;
+      --accent: #00acc1;
+      --success: #2e7d32;
+      --warning: #f57f17;
+      --bg-dark: #0d1b2a;
+      --bg-panel: #112240;
+      --bg-card: #1a2f4e;
+      --text-light: #cdd9e5;
+      --border-color: #234;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-light);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+    }
+
+    .navbar-brand {
+      font-weight: 700;
+      font-size: 1.2rem;
+      letter-spacing: 0.03em;
+    }
+
+    .navbar {
+      background: var(--bg-panel) !important;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .sidebar {
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border-color);
+      height: calc(100vh - 56px);
+      overflow-y: auto;
+      position: sticky;
+      top: 56px;
+    }
+
+    .chart-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 12px;
+    }
+
+    .chart-card canvas {
+      max-height: 220px;
+    }
+
+    .metrics-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+    }
+
+    .param-section {
+      border-bottom: 1px solid var(--border-color);
+      padding: 12px 16px;
+    }
+
+    .param-section:last-child {
+      border-bottom: none;
+    }
+
+    .param-section h6 {
+      color: var(--accent);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 10px;
+    }
+
+    .form-range {
+      accent-color: var(--secondary);
+    }
+
+    .form-range::-webkit-slider-thumb {
+      cursor: pointer;
+    }
+
+    .param-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      margin-bottom: 2px;
+    }
+
+    .param-value {
+      color: #64b5f6;
+      font-weight: 600;
+      min-width: 60px;
+      text-align: right;
+    }
+
+    .btn-run {
+      background: linear-gradient(135deg, var(--primary), var(--secondary));
+      border: none;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+
+    .btn-run:hover {
+      background: linear-gradient(135deg, #1976d2, #039be5);
+    }
+
+    .btn-run:disabled {
+      opacity: 0.6;
+    }
+
+    .status-badge {
+      font-size: 0.75rem;
+      padding: 3px 10px;
+      border-radius: 20px;
+    }
+
+    .metric-value {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: #64b5f6;
+    }
+
+    .metric-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #8898aa;
+    }
+
+    .metric-unit {
+      font-size: 0.75rem;
+      color: #8898aa;
+    }
+
+    .metric-good { color: #4caf50; }
+    .metric-warn { color: #ff9800; }
+    .metric-bad  { color: #f44336; }
+
+    .progress-thin {
+      height: 4px;
+      background: var(--border-color);
+    }
+
+    .progress-thin .progress-bar {
+      background: linear-gradient(90deg, var(--primary), var(--accent));
+      transition: width 0.15s linear;
+    }
+
+    .reactor-do {
+      font-size: 0.78rem;
+    }
+
+    .do-badge {
+      background: #1e3a5f;
+      border: 1px solid #2e5080;
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 0.8rem;
+    }
+
+    .form-check-input:checked {
+      background-color: var(--secondary);
+      border-color: var(--secondary);
+    }
+
+    .form-select, .form-control {
+      background: #1a2f4e;
+      border-color: var(--border-color);
+      color: var(--text-light);
+      font-size: 0.85rem;
+    }
+
+    .form-select:focus, .form-control:focus {
+      background: #1a2f4e;
+      color: var(--text-light);
+      border-color: var(--secondary);
+      box-shadow: 0 0 0 2px rgba(2,136,209,0.25);
+    }
+
+    #pyodide-status {
+      font-size: 0.78rem;
+    }
+
+    .flow-diagram {
+      font-size: 0.7rem;
+      background: #0a1628;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 8px;
+      white-space: pre;
+      font-family: monospace;
+      color: #607d8b;
+    }
+
+    .scheme-box {
+      display: inline-block;
+      background: #1e3a5f;
+      border: 1px solid #2e5080;
+      border-radius: 3px;
+      padding: 1px 5px;
+    }
+
+    @media (max-width: 991px) {
+      .sidebar {
+        height: auto;
+        position: static;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Navbar -->
+  <nav class="navbar navbar-dark px-3 py-2">
+    <span class="navbar-brand">
+      <i class="bi bi-droplet-fill text-info me-2"></i>BSM1 Wastewater Treatment Simulator
+    </span>
+    <div class="d-flex align-items-center gap-3">
+      <span id="pyodide-status" class="text-warning">
+        <i class="bi bi-hourglass-split me-1"></i>Loading Python runtime…
+      </span>
+      <a
+        href="https://github.com/jcramer-bc/bsm2-python"
+        target="_blank"
+        class="text-light text-decoration-none small"
+      >
+        <i class="bi bi-github me-1"></i>Source
+      </a>
+    </div>
+  </nav>
+
+  <div class="container-fluid p-0">
+    <div class="row g-0">
+      <!-- ======== SIDEBAR ======== -->
+      <div class="col-lg-3 col-xl-2 sidebar p-0">
+
+        <!-- Flow scheme -->
+        <div class="param-section">
+          <h6><i class="bi bi-diagram-3 me-1"></i>Plant Layout (BSM1)</h6>
+          <div class="flow-diagram">
+Inf → <span class="scheme-box">R1</span>→<span class="scheme-box">R2</span>→<span class="scheme-box">R3</span>→<span class="scheme-box">R4</span>→<span class="scheme-box">R5</span>
+      ↑  anoxic   anoxic  aerated aerated aer.  ↓
+      └──────── Internal Recirculation ◄────────┘
+                                                ↓
+                                       [Secondary Settler]
+                                         ↙           ↘
+                                    Return sludge   Effluent</div>
+        </div>
+
+        <!-- Run controls -->
+        <div class="param-section">
+          <h6><i class="bi bi-play-circle me-1"></i>Simulation Control</h6>
+          <div class="mb-2">
+            <div class="param-label">
+              <span>Duration</span>
+              <span class="param-value" id="val-days">14 days</span>
+            </div>
+            <input
+              type="range" class="form-range" id="sl-days"
+              min="3" max="21" step="1" value="14"
+            />
+          </div>
+          <button id="btn-run" class="btn btn-run text-white w-100 mt-1" disabled>
+            <i class="bi bi-play-fill me-1"></i>Run Simulation
+          </button>
+          <div class="progress progress-thin mt-2">
+            <div id="progress-bar" class="progress-bar" style="width:0%"></div>
+          </div>
+          <div id="run-status" class="text-muted small mt-1" style="min-height:1.2em;"></div>
+        </div>
+
+        <!-- Aeration / KLa -->
+        <div class="param-section">
+          <h6><i class="bi bi-wind me-1"></i>Aeration (KLa)</h6>
+          <div class="mb-2">
+            <div class="param-label">
+              <span>KLa₃ – Reactor 3</span>
+              <span class="param-value" id="val-kla3">240 d⁻¹</span>
+            </div>
+            <input
+              type="range" class="form-range" id="sl-kla3"
+              min="0" max="360" step="10" value="240"
+            />
+          </div>
+          <div class="mb-2">
+            <div class="param-label">
+              <span>KLa₄ – Reactor 4</span>
+              <span class="param-value" id="val-kla4">240 d⁻¹</span>
+            </div>
+            <input
+              type="range" class="form-range" id="sl-kla4"
+              min="0" max="360" step="10" value="240"
+            />
+          </div>
+          <div class="mb-2">
+            <div class="param-label">
+              <span>KLa₅ – Reactor 5</span>
+              <span class="param-value" id="val-kla5">84 d⁻¹</span>
+            </div>
+            <input
+              type="range" class="form-range" id="sl-kla5"
+              min="0" max="360" step="10" value="84"
+            />
+          </div>
+        </div>
+
+        <!-- DO Setpoint / PID -->
+        <div class="param-section">
+          <h6><i class="bi bi-bullseye me-1"></i>DO Setpoint & Control</h6>
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" id="sw-pid" />
+            <label class="form-check-label small" for="sw-pid">
+              PID Control of Reactor 4 (overrides KLa₄)
+            </label>
+          </div>
+          <div class="mb-2">
+            <div class="param-label">
+              <span>DO Setpoint (R4)</span>
+              <span class="param-value" id="val-dosp">2.0 mg/L</span>
+            </div>
+            <input
+              type="range" class="form-range" id="sl-dosp"
+              min="0.5" max="8" step="0.1" value="2.0"
+            />
+          </div>
+        </div>
+
+        <!-- Flow rates -->
+        <div class="param-section">
+          <h6><i class="bi bi-arrow-left-right me-1"></i>Flow Rates</h6>
+          <div class="mb-2">
+            <div class="param-label">
+              <span>Influent Q<sub>in</sub></span>
+              <span class="param-value" id="val-qin">18,446 m³/d</span>
+            </div>
+            <input
+              type="range" class="form-range" id="sl-qin"
+              min="8000" max="30000" step="500" value="18446"
+            />
+          </div>
+          <div class="mb-2">
+            <div class="param-label">
+              <span>Return Sludge Q<sub>r</sub></span>
+              <span class="param-value" id="val-qr">18,446 m³/d</span>
+            </div>
+            <input
+              type="range" class="form-range" id="sl-qr"
+              min="5000" max="30000" step="500" value="18446"
+            />
+          </div>
+          <div class="mb-2">
+            <div class="param-label">
+              <span>Waste Sludge Q<sub>w</sub></span>
+              <span class="param-value" id="val-qw">385 m³/d</span>
+            </div>
+            <input
+              type="range" class="form-range" id="sl-qw"
+              min="100" max="600" step="25" value="385"
+            />
+          </div>
+        </div>
+
+        <!-- Model info -->
+        <div class="param-section">
+          <h6><i class="bi bi-info-circle me-1"></i>Model Info</h6>
+          <div class="small text-muted">
+            <p class="mb-1">
+              <strong>BSM1</strong> – IWA Benchmark Simulation Model 1.
+              5 CSTRs (2 anoxic + 3 aerobic) with secondary clarifier.
+            </p>
+            <p class="mb-1">
+              <strong>ASM1</strong> kinetics, Takács settler (simplified).
+            </p>
+            <p class="mb-0">
+              Runs in-browser via <strong>Pyodide</strong> + scipy.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ======== MAIN CONTENT ======== -->
+      <div class="col-lg-9 col-xl-10 p-3">
+
+        <!-- Performance metrics row -->
+        <div class="row g-2 mb-3" id="metrics-row">
+          <div class="col-6 col-sm-4 col-md-2">
+            <div class="metrics-card p-2 text-center h-100">
+              <div class="metric-label">Effluent SNH</div>
+              <div class="metric-value" id="m-snh">–</div>
+              <div class="metric-unit">g N/m³</div>
+            </div>
+          </div>
+          <div class="col-6 col-sm-4 col-md-2">
+            <div class="metrics-card p-2 text-center h-100">
+              <div class="metric-label">Effluent SNO</div>
+              <div class="metric-value" id="m-sno">–</div>
+              <div class="metric-unit">g N/m³</div>
+            </div>
+          </div>
+          <div class="col-6 col-sm-4 col-md-2">
+            <div class="metrics-card p-2 text-center h-100">
+              <div class="metric-label">Effluent TSS</div>
+              <div class="metric-value" id="m-tss">–</div>
+              <div class="metric-unit">g TSS/m³</div>
+            </div>
+          </div>
+          <div class="col-6 col-sm-4 col-md-2">
+            <div class="metrics-card p-2 text-center h-100">
+              <div class="metric-label">Effluent COD</div>
+              <div class="metric-value" id="m-cod">–</div>
+              <div class="metric-unit">g COD/m³</div>
+            </div>
+          </div>
+          <div class="col-6 col-sm-4 col-md-2">
+            <div class="metrics-card p-2 text-center h-100">
+              <div class="metric-label">Total N</div>
+              <div class="metric-value" id="m-tn">–</div>
+              <div class="metric-unit">g N/m³</div>
+            </div>
+          </div>
+          <div class="col-6 col-sm-4 col-md-2">
+            <div class="metrics-card p-2 text-center h-100">
+              <div class="metric-label">EQI (simplified)</div>
+              <div class="metric-value" id="m-eqi">–</div>
+              <div class="metric-unit">g/m³·eq</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Charts row 1 -->
+        <div class="row g-2 mb-2">
+          <div class="col-md-6">
+            <div class="chart-card">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <small class="text-info fw-semibold">Effluent Ammonium (SNH)</small>
+                <span class="status-badge bg-secondary text-light">g N/m³</span>
+              </div>
+              <canvas id="chart-snh"></canvas>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="chart-card">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <small class="text-warning fw-semibold">Effluent Nitrate (SNO)</small>
+                <span class="status-badge bg-secondary text-light">g N/m³</span>
+              </div>
+              <canvas id="chart-sno"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Charts row 2 -->
+        <div class="row g-2 mb-2">
+          <div class="col-md-6">
+            <div class="chart-card">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <small class="text-success fw-semibold">Effluent TSS</small>
+                <span class="status-badge bg-secondary text-light">g TSS/m³</span>
+              </div>
+              <canvas id="chart-tss"></canvas>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="chart-card">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <small class="text-danger fw-semibold">Effluent COD</small>
+                <span class="status-badge bg-secondary text-light">g COD/m³</span>
+              </div>
+              <canvas id="chart-cod"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Charts row 3 – DO profiles -->
+        <div class="row g-2">
+          <div class="col-md-6">
+            <div class="chart-card">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <small class="text-primary fw-semibold">Dissolved Oxygen in Reactors R3–R5</small>
+                <span class="status-badge bg-secondary text-light">mg O₂/L</span>
+              </div>
+              <canvas id="chart-do"></canvas>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="chart-card">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <small class="text-light fw-semibold">Reactor DO – Final Snapshot</small>
+                <span class="status-badge bg-secondary text-light">mg O₂/L</span>
+              </div>
+              <canvas id="chart-do-bar"></canvas>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- end main content -->
+    </div><!-- end row -->
+  </div><!-- end container-fluid -->
+
+  <!-- ======== SCRIPTS ======== -->
+  <script>
+  // ─── Slider sync ───────────────────────────────────────────────────────────
+  const sliders = [
+    { id:'sl-kla3', val:'val-kla3', fmt: v => `${v} d⁻¹` },
+    { id:'sl-kla4', val:'val-kla4', fmt: v => `${v} d⁻¹` },
+    { id:'sl-kla5', val:'val-kla5', fmt: v => `${v} d⁻¹` },
+    { id:'sl-dosp', val:'val-dosp', fmt: v => `${parseFloat(v).toFixed(1)} mg/L` },
+    { id:'sl-qin',  val:'val-qin',  fmt: v => `${parseInt(v, 10).toLocaleString()} m³/d` },
+    { id:'sl-qr',   val:'val-qr',   fmt: v => `${parseInt(v, 10).toLocaleString()} m³/d` },
+    { id:'sl-qw',   val:'val-qw',   fmt: v => `${parseInt(v, 10).toLocaleString()} m³/d` },
+    { id:'sl-days', val:'val-days', fmt: v => `${v} days` },
+  ];
+  sliders.forEach(({ id, val, fmt }) => {
+    const el = document.getElementById(id);
+    const vEl = document.getElementById(val);
+    vEl.textContent = fmt(el.value);
+    el.addEventListener('input', () => { vEl.textContent = fmt(el.value); });
+  });
+
+  // PID toggle disables KLA4 slider
+  document.getElementById('sw-pid').addEventListener('change', function() {
+    document.getElementById('sl-kla4').disabled = this.checked;
+    document.getElementById('val-kla4').style.opacity = this.checked ? '0.4' : '1';
+  });
+
+  // ─── Chart.js setup ────────────────────────────────────────────────────────
+  const chartDefaults = {
+    responsive: true,
+    maintainAspectRatio: true,
+    animation: { duration: 300 },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: '#1a2f4e',
+        borderColor: '#2e5080',
+        borderWidth: 1,
+        titleColor: '#cdd9e5',
+        bodyColor: '#cdd9e5',
+      },
+    },
+    scales: {
+      x: {
+        ticks: { color: '#607d8b', maxTicksLimit: 7, font: { size: 10 } },
+        grid: { color: '#1e3a5f' },
+        title: { display: true, text: 'Time [days]', color: '#607d8b', font: { size: 10 } },
+      },
+      y: {
+        ticks: { color: '#607d8b', font: { size: 10 } },
+        grid: { color: '#1e3a5f' },
+        beginAtZero: true,
+      },
+    },
+  };
+
+  function makeLineChart(canvasId, color, label) {
+    return new Chart(document.getElementById(canvasId), {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [{
+          label,
+          data: [],
+          borderColor: color,
+          backgroundColor: color + '22',
+          fill: true,
+          tension: 0.3,
+          pointRadius: 0,
+          borderWidth: 2,
+        }],
+      },
+      options: {
+        ...chartDefaults,
+        scales: {
+          ...chartDefaults.scales,
+          y: { ...chartDefaults.scales.y, title: { display: true, text: label, color: '#607d8b', font: { size: 10 } } },
+        },
+      },
+    });
+  }
+
+  const chartSnh = makeLineChart('chart-snh', '#29b6f6', 'SNH [g N/m³]');
+  const chartSno = makeLineChart('chart-sno', '#ffb300', 'SNO [g N/m³]');
+  const chartTss = makeLineChart('chart-tss', '#66bb6a', 'TSS [g/m³]');
+  const chartCod = makeLineChart('chart-cod', '#ef5350', 'COD [g/m³]');
+
+  // Multi-line DO chart (R3, R4, R5)
+  const chartDoMulti = new Chart(document.getElementById('chart-do'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        { label: 'R3', data: [], borderColor: '#29b6f6', fill: false, tension: 0.3, pointRadius: 0, borderWidth: 2 },
+        { label: 'R4', data: [], borderColor: '#ab47bc', fill: false, tension: 0.3, pointRadius: 0, borderWidth: 2 },
+        { label: 'R5', data: [], borderColor: '#26c6da', fill: false, tension: 0.3, pointRadius: 0, borderWidth: 2 },
+      ],
+    },
+    options: {
+      ...chartDefaults,
+      plugins: { ...chartDefaults.plugins, legend: { display: true, labels: { color: '#cdd9e5', font: { size: 10 } } } },
+      scales: {
+        ...chartDefaults.scales,
+        y: { ...chartDefaults.scales.y, title: { display: true, text: 'DO [mg O₂/L]', color: '#607d8b', font: { size: 10 } } },
+      },
+    },
+  });
+
+  // Bar chart for final reactor DO
+  const chartDoBar = new Chart(document.getElementById('chart-do-bar'), {
+    type: 'bar',
+    data: {
+      labels: ['R1 (anoxic)', 'R2 (anoxic)', 'R3 (aerobic)', 'R4 (aerobic)', 'R5 (aerobic)'],
+      datasets: [{
+        label: 'DO [mg/L]',
+        data: [0, 0, 0, 0, 0],
+        backgroundColor: ['#37474f','#37474f','#29b6f6','#ab47bc','#26c6da'],
+        borderRadius: 4,
+      }],
+    },
+    options: {
+      ...chartDefaults,
+      plugins: { ...chartDefaults.plugins, legend: { display: false } },
+      scales: {
+        x: { ...chartDefaults.scales.x, ticks: { color: '#607d8b', font: { size: 10 } } },
+        y: {
+          ...chartDefaults.scales.y,
+          max: 10,
+          title: { display: true, text: 'DO [mg O₂/L]', color: '#607d8b', font: { size: 10 } },
+        },
+      },
+    },
+  });
+
+  // ─── Metric coloring ───────────────────────────────────────────────────────
+  function colorMetric(id, val, thresholds) {
+    const el = document.getElementById(id);
+    el.textContent = isNaN(val) ? '–' : val.toFixed(2);
+    el.className = 'metric-value';
+    if (!isNaN(val)) {
+      if (val <= thresholds[0])      el.classList.add('metric-good');
+      else if (val <= thresholds[1]) el.classList.add('metric-warn');
+      else                           el.classList.add('metric-bad');
+    }
+  }
+
+  function updateMetrics(r) {
+    colorMetric('m-snh', r.snh, [4,  8]);
+    colorMetric('m-sno', r.sno, [10, 18]);
+    colorMetric('m-tss', r.tss, [30, 60]);
+    colorMetric('m-cod', r.cod, [40, 80]);
+    colorMetric('m-tn',  r.snh + r.sno, [18, 30]);
+    document.getElementById('m-eqi').textContent = isNaN(r.eqi) ? '–' : r.eqi.toFixed(1);
+  }
+
+  // ─── Update all charts with results ────────────────────────────────────────
+  function updateCharts(data) {
+    const times = data.times.map(t => t.toFixed(2));
+
+    // SNH
+    chartSnh.data.labels = times;
+    chartSnh.data.datasets[0].data = data.snh;
+    chartSnh.update();
+
+    // SNO
+    chartSno.data.labels = times;
+    chartSno.data.datasets[0].data = data.sno;
+    chartSno.update();
+
+    // TSS
+    chartTss.data.labels = times;
+    chartTss.data.datasets[0].data = data.tss;
+    chartTss.update();
+
+    // COD
+    chartCod.data.labels = times;
+    chartCod.data.datasets[0].data = data.cod;
+    chartCod.update();
+
+    // DO multi-line (R3, R4, R5)
+    chartDoMulti.data.labels = times;
+    chartDoMulti.data.datasets[0].data = data.do[2];
+    chartDoMulti.data.datasets[1].data = data.do[3];
+    chartDoMulti.data.datasets[2].data = data.do[4];
+    chartDoMulti.update();
+
+    // DO bar (final snapshot)
+    const lastIdx = data.do[0].length - 1;
+    const REACTOR_INDICES = [0, 1, 2, 3, 4];
+    chartDoBar.data.datasets[0].data = REACTOR_INDICES.map(r => data.do[r][lastIdx]);
+    chartDoBar.update();
+
+    updateMetrics(data.final);
+  }
+
+  // ─── Pyodide init ──────────────────────────────────────────────────────────
+  let pyodide = null;
+  let simRunning = false;
+
+  async function initPyodide() {
+    const statusEl = document.getElementById('pyodide-status');
+    try {
+      statusEl.innerHTML = '<i class="bi bi-hourglass-split me-1"></i>Loading Pyodide…';
+      pyodide = await loadPyodide();
+
+      statusEl.innerHTML = '<i class="bi bi-hourglass-split me-1"></i>Loading scipy / numpy…';
+      await pyodide.loadPackage(['numpy', 'scipy']);
+
+      statusEl.innerHTML = '<i class="bi bi-check-circle-fill text-success me-1"></i>Ready';
+
+      // Preload the simulation module
+      await pyodide.runPythonAsync(PYCODE);
+
+      document.getElementById('btn-run').disabled = false;
+    } catch (e) {
+      statusEl.innerHTML = `<i class="bi bi-x-circle-fill text-danger me-1"></i>Error: ${e.message}`;
+      console.error(e);
+    }
+  }
+
+  // ─── Run simulation ────────────────────────────────────────────────────────
+  async function runSimulation() {
+    if (simRunning || !pyodide) return;
+    simRunning = true;
+
+    const btn = document.getElementById('btn-run');
+    const progressBar = document.getElementById('progress-bar');
+    const statusEl = document.getElementById('run-status');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="bi bi-hourglass-split me-1"></i>Running…';
+    progressBar.style.width = '5%';
+    statusEl.textContent = 'Setting up simulation…';
+
+    const params = {
+      kla3:    parseFloat(document.getElementById('sl-kla3').value),
+      kla4:    parseFloat(document.getElementById('sl-kla4').value),
+      kla5:    parseFloat(document.getElementById('sl-kla5').value),
+      dosp:    parseFloat(document.getElementById('sl-dosp').value),
+      use_pid: document.getElementById('sw-pid').checked,
+      qin:     parseFloat(document.getElementById('sl-qin').value),
+      qr:      parseFloat(document.getElementById('sl-qr').value),
+      qw:      parseFloat(document.getElementById('sl-qw').value),
+      n_days:  parseInt(document.getElementById('sl-days').value),
+    };
+
+    try {
+      progressBar.style.width = '15%';
+      statusEl.textContent = 'Running ASM1 + settler ODE…';
+
+      const result = await pyodide.runPythonAsync(`
+run_bsm1_simulation(
+    kla3=${params.kla3},
+    kla4=${params.kla4},
+    kla5=${params.kla5},
+    q_in=${params.qin},
+    q_r=${params.qr},
+    q_w=${params.qw},
+    do_setpoint=${params.dosp},
+    use_pid=${params.use_pid ? 'True' : 'False'},
+    n_days=${params.n_days},
+)
+`);
+
+      progressBar.style.width = '95%';
+      statusEl.textContent = 'Updating charts…';
+
+      const data = JSON.parse(result);
+      updateCharts(data);
+
+      progressBar.style.width = '100%';
+      statusEl.textContent = `Done – ${data.times.length} output points over ${params.n_days} days.`;
+    } catch (e) {
+      statusEl.textContent = 'Error: ' + e.message;
+      console.error(e);
+      progressBar.style.width = '0%';
+    } finally {
+      simRunning = false;
+      btn.disabled = false;
+      btn.innerHTML = '<i class="bi bi-play-fill me-1"></i>Run Simulation';
+    }
+  }
+
+  document.getElementById('btn-run').addEventListener('click', runSimulation);
+
+  // ─── Start Pyodide ─────────────────────────────────────────────────────────
+  initPyodide();
+  </script>
+
+  <!-- ======== PYTHON SIMULATION CODE ======== -->
+  <script id="py-sim-code" type="text/plain">
+# ===========================================================================
+#  BSM1 Simulator – Pure Python / NumPy (no Numba) for Pyodide
+#
+#  Model:   IWA Benchmark Simulation Model 1 (BSM1)
+#           5 CSTRs (R1/R2 anoxic, R3/R4/R5 aerobic) + secondary clarifier
+#  Kinetics: ASM1 (Alex et al., 2018)
+#  Settler:  Simplified Takács algebraic mass balance
+# ===========================================================================
+
+import numpy as np
+from scipy.integrate import solve_ivp
+import json
+
+# ---------------------------------------------------------------------------
+# Component indices (13 ASM1 + TSS + Q + T = 16 per state vector)
+# ---------------------------------------------------------------------------
+SI   = 0   # Soluble inert organic matter      [g COD/m³]
+SS   = 1   # Readily biodegradable substrate   [g COD/m³]
+XI   = 2   # Particulate inert organic matter  [g COD/m³]
+XS   = 3   # Slowly biodegradable substrate    [g COD/m³]
+XBH  = 4   # Active heterotrophic biomass      [g COD/m³]
+XBA  = 5   # Active autotrophic biomass        [g COD/m³]
+XP   = 6   # Particulate products (decay)      [g COD/m³]
+SO   = 7   # Dissolved oxygen                  [g O₂/m³]
+SNO  = 8   # Nitrate + nitrite nitrogen        [g N/m³]
+SNH  = 9   # Ammonium + ammonia nitrogen       [g N/m³]
+SND  = 10  # Soluble biodeg. organic nitrogen  [g N/m³]
+XND  = 11  # Particulate biodeg. org. nitrogen [g N/m³]
+SALK = 12  # Alkalinity                        [mol HCO₃⁻/m³]
+ITSS = 13  # TSS (algebraic)                   [g TSS/m³]
+IQ   = 14  # Flow rate                         [m³/d]
+IT   = 15  # Temperature                       [°C]
+
+# ---------------------------------------------------------------------------
+# ASM1 kinetic parameters at 15 °C (Alex et al., 2018 / BSM1 default)
+# ---------------------------------------------------------------------------
+MU_H = 4.0    # Max heterotrophic growth rate      [d⁻¹]
+K_S  = 10.0   # Substrate half-saturation          [g COD/m³]
+K_OH = 0.2    # O₂ half-sat (heterotrophs)         [g O₂/m³]
+K_NO = 0.5    # NO₃ half-sat (denitrification)     [g N/m³]
+B_H  = 0.3    # Heterotrophic decay rate           [d⁻¹]
+MU_A = 0.5    # Max autotrophic growth rate        [d⁻¹]
+K_NH = 1.0    # NH₄ half-sat (nitrification)       [g N/m³]
+K_OA = 0.4    # O₂ half-sat (autotrophs)           [g O₂/m³]
+B_A  = 0.05   # Autotrophic decay rate             [d⁻¹]
+NY_G = 0.8    # Anoxic growth correction factor    [-]
+K_A  = 0.05   # Ammonification rate                [m³/(g COD d)]
+K_H  = 3.0    # Max specific hydrolysis rate       [g COD/(g COD d)]
+K_X  = 0.1    # Particulate substrate half-sat     [g COD/g COD]
+NY_H = 0.8    # Anoxic hydrolysis correction       [-]
+Y_H  = 0.67   # Heterotrophic yield                [g COD/g COD]
+Y_A  = 0.24   # Autotrophic yield                  [g COD/g N]
+F_P  = 0.08   # Fraction to particulate inerts     [-]
+I_XB = 0.08   # N fraction in biomass              [g N/g COD]
+I_XP = 0.06   # N fraction in inert particulates   [-]
+
+# TSS conversion factors
+X_I2TSS  = 0.75
+X_S2TSS  = 0.75
+X_BH2TSS = 0.75
+X_BA2TSS = 0.75
+X_P2TSS  = 0.75
+
+# BSM1 reactor volumes [m³]: R1, R2 anoxic (1000); R3, R4, R5 aerobic (1333)
+BSM1_VOLS = np.array([1000.0, 1000.0, 1333.0, 1333.0, 1333.0])
+
+# Settler parameters (Takács / BSM1)
+V0_MAX = 250.0      # Max settling velocity       [m/d]
+V0     = 474.0      # Vesilind max velocity       [m/d]
+R_H    = 0.000576   # Hindered settling param     [m³/g]
+R_P    = 0.00286    # Flocculant settling param   [m³/g]
+F_NS   = 0.00228    # Non-settleable fraction     [-]
+SETTLER_AREA = 1500.0  # Settler area             [m²]
+
+# ---------------------------------------------------------------------------
+# BSM1 dry-weather influent (constant, g/m³ except Q [m³/d] and T [°C])
+# Reference: Alex et al. (2018), Table B.6 of BSM1 report
+# ---------------------------------------------------------------------------
+BSM1_INFLUENT_BASE = np.array([
+    30.0,    # SI
+    63.0,    # SS
+    58.5,    # XI
+    202.32,  # XS
+    28.17,   # XBH
+    0.0,     # XBA
+    0.0,     # XP
+    0.0,     # SO
+    0.0,     # SNO
+    31.56,   # SNH
+    6.95,    # SND
+    10.59,   # XND
+    7.0,     # SALK
+    0.0,     # TSS (computed)
+    18446.0, # Q  [m³/d]
+    15.0,    # T  [°C]
+])
+# compute influent TSS
+BSM1_INFLUENT_BASE[ITSS] = (
+    X_I2TSS  * BSM1_INFLUENT_BASE[XI]  +
+    X_S2TSS  * BSM1_INFLUENT_BASE[XS]  +
+    X_BH2TSS * BSM1_INFLUENT_BASE[XBH] +
+    X_BA2TSS * BSM1_INFLUENT_BASE[XBA] +
+    X_P2TSS  * BSM1_INFLUENT_BASE[XP]
+)
+
+# ---------------------------------------------------------------------------
+# BSM1 steady-state initial conditions for the 5 reactors (from BSM1 SS run)
+# These are approximate values; the simulation will converge to the true SS.
+# ---------------------------------------------------------------------------
+_SS_INIT = np.array([
+    # [SI,  SS,    XI,    XS,    XBH,   XBA,   XP,    SO,   SNO,  SNH,  SND,  XND,  SALK, TSS, Q,  T ]
+    [28.0, 1.5,  1120.0, 76.0, 2561.0, 148.8, 448.6, 0.0,  5.4,  7.9,  1.2,  5.2,  5.1,  0.0, 1.0, 15.0],  # R1
+    [28.0, 0.8,  1120.0, 64.0, 2562.0, 149.0, 449.3, 0.0,  4.0,  8.3,  0.9,  4.8,  5.2,  0.0, 1.0, 15.0],  # R2
+    [28.0, 0.6,  1120.0, 52.0, 2553.0, 150.7, 450.6, 1.7,  7.1,  5.4,  0.7,  3.8,  4.7,  0.0, 1.0, 15.0],  # R3
+    [28.0, 0.5,  1120.0, 41.5, 2553.0, 151.3, 452.1, 2.0,  9.4,  2.5,  0.6,  3.2,  4.3,  0.0, 1.0, 15.0],  # R4
+    [28.0, 0.4,  1120.0, 35.3, 2548.0, 151.4, 453.5, 2.0,  10.4, 1.4,  0.6,  2.9,  4.2,  0.0, 1.0, 15.0],  # R5
+])
+for r in range(5):
+    _SS_INIT[r, ITSS] = (
+        X_I2TSS * _SS_INIT[r, XI] + X_S2TSS * _SS_INIT[r, XS] +
+        X_BH2TSS * _SS_INIT[r, XBH] + X_BA2TSS * _SS_INIT[r, XBA] +
+        X_P2TSS * _SS_INIT[r, XP]
+    )
+
+
+# ---------------------------------------------------------------------------
+# Helper functions
+# ---------------------------------------------------------------------------
+
+def so_saturation(T_degC):
+    """Dissolved oxygen saturation via van't Hoff equation [g O₂/m³]."""
+    T_K_100 = (T_degC + 273.15) / 100.0
+    return (0.9997743214 * 8.0 / 10.5 * 56.12 * 6791.5 *
+            np.exp(-66.7354 + 87.4755 / T_K_100 + 24.4526 * np.log(T_K_100)))
+
+
+def compute_tss(y):
+    """Compute TSS [g/m³] from ASM1 particulate fractions."""
+    return (X_I2TSS * y[XI] + X_S2TSS * y[XS] +
+            X_BH2TSS * y[XBH] + X_BA2TSS * y[XBA] + X_P2TSS * y[XP])
+
+
+def mix_streams(*streams):
+    """Flow-weighted mixing of multiple state vectors."""
+    q_total = sum(float(s[IQ]) for s in streams)
+    if q_total < 1.0:
+        result = streams[0].copy()
+        result[IQ] = q_total
+        return result
+    mixed = np.zeros(16, dtype=np.float64)
+    for s in streams:
+        mixed += s * float(s[IQ])
+    mixed /= q_total
+    mixed[IQ] = q_total
+    return mixed
+
+
+# ---------------------------------------------------------------------------
+# ASM1 ODE function (translated from asm1_bsm2.py, no Numba)
+# ---------------------------------------------------------------------------
+
+def asm1_odes(t, y_ode, y_in_full, kla, volume):
+    """
+    ASM1 ODEs for a single CSTR reactor.
+
+    Parameters
+    ----------
+    t       : float       – integration time (unused, needed for solve_ivp)
+    y_ode   : ndarray(13) – state variables (ASM1 components only, no TSS/Q/T)
+    y_in_full : ndarray(16) – full influent state including Q and T
+    kla     : float       – O₂ mass transfer coefficient [d⁻¹] (0 = anoxic)
+    volume  : float       – reactor volume [m³]
+
+    Returns
+    -------
+    dy : ndarray(13) – time derivatives
+    """
+    T    = float(y_in_full[IT])
+    Q_in = float(y_in_full[IQ])
+
+    # Temperature corrections (Arrhenius-type, BSM1 reference T = 15 °C)
+    mu_h = MU_H * np.exp((np.log(MU_H / 3.0)   / 5.0) * (T - 15.0))
+    b_h  = B_H  * np.exp((np.log(B_H  / 0.2)   / 5.0) * (T - 15.0))
+    mu_a = MU_A * np.exp((np.log(MU_A / 0.3)   / 5.0) * (T - 15.0))
+    b_a  = B_A  * np.exp((np.log(B_A  / 0.03)  / 5.0) * (T - 15.0))
+    k_h  = K_H  * np.exp((np.log(K_H  / 2.5)   / 5.0) * (T - 15.0))
+    k_a  = K_A  * np.exp((np.log(K_A  / 0.04)  / 5.0) * (T - 15.0))
+
+    so_sat = so_saturation(T)
+    kla_t  = kla * (1.024 ** (T - 15.0))
+
+    # Non-negative concentrations
+    y = np.maximum(y_ode, 0.0)
+
+    # Guard against division by zero
+    xbh = max(y[XBH], 1e-9)
+    xba = max(y[XBA], 1e-9)
+    xs  = max(y[XS],  1e-9)
+
+    # Monod process rates (ASM1, 8 processes)
+    p1 = mu_h * (y[SS] / (K_S + y[SS])) * (y[SO] / (K_OH + y[SO])) * xbh
+    p2 = (mu_h * (y[SS] / (K_S + y[SS]))
+               * (K_OH / (K_OH + y[SO]))
+               * (y[SNO] / (K_NO + y[SNO])) * NY_G * xbh)
+    p3 = mu_a * (y[SNH] / (K_NH + y[SNH])) * (y[SO] / (K_OA + y[SO])) * xba
+    p4 = b_h * xbh
+    p5 = b_a * xba
+    p6 = k_a * y[SND] * xbh
+    xs_xbh = xs / xbh
+    p7 = (k_h * (xs_xbh / (K_X + xs_xbh))
+               * ((y[SO] / (K_OH + y[SO]))
+                  + NY_H * (K_OH / (K_OH + y[SO])) * (y[SNO] / (K_NO + y[SNO])))
+               * xbh)
+    p8 = p7 * (y[XND] / xs)
+
+    Q_V = Q_in / volume  # dilution rate
+
+    dy = np.zeros(13, dtype=np.float64)
+    dy[SI]   = Q_V * (y_in_full[SI]   - y[SI])
+    dy[SS]   = Q_V * (y_in_full[SS]   - y[SS])   + (-p1 - p2) / Y_H + p7
+    dy[XI]   = Q_V * (y_in_full[XI]   - y[XI])
+    dy[XS]   = Q_V * (y_in_full[XS]   - y[XS])   + (1.0 - F_P) * (p4 + p5) - p7
+    dy[XBH]  = Q_V * (y_in_full[XBH]  - y[XBH])  + p1 + p2 - p4
+    dy[XBA]  = Q_V * (y_in_full[XBA]  - y[XBA])  + p3 - p5
+    dy[XP]   = Q_V * (y_in_full[XP]   - y[XP])   + F_P * (p4 + p5)
+    dy[SO]   = (Q_V * (y_in_full[SO]  - y[SO])
+                + (-(1.0 - Y_H) / Y_H * p1 - (4.57 - Y_A) / Y_A * p3)
+                + kla_t * (so_sat - y[SO]))
+    dy[SNO]  = (Q_V * (y_in_full[SNO] - y[SNO])
+                - (1.0 - Y_H) / (2.86 * Y_H) * p2 + p3 / Y_A)
+    dy[SNH]  = (Q_V * (y_in_full[SNH] - y[SNH])
+                - I_XB * (p1 + p2) - (I_XB + 1.0 / Y_A) * p3 + p6)
+    dy[SND]  = Q_V * (y_in_full[SND]  - y[SND])  - p6 + p8
+    dy[XND]  = (Q_V * (y_in_full[XND] - y[XND])
+                + (I_XB - F_P * I_XP) * (p4 + p5) - p8)
+    dy[SALK] = (Q_V * (y_in_full[SALK]- y[SALK])
+                - I_XB / 14.0 * p1
+                + ((1.0 - Y_H) / (14.0 * 2.86 * Y_H) - I_XB / 14.0) * p2
+                - (I_XB / 14.0 + 1.0 / (7.0 * Y_A)) * p3
+                + p6 / 14.0)
+    return dy
+
+
+# ---------------------------------------------------------------------------
+# Step one reactor (solve ODEs for one timestep)
+# ---------------------------------------------------------------------------
+
+def step_reactor(y_state, y_in, kla, volume, dt):
+    """
+    Integrate ASM1 ODEs for one reactor over timestep dt [days].
+
+    Returns updated full state vector (16 components).
+    """
+    y0 = y_state[:13].copy()
+
+    try:
+        sol = solve_ivp(
+            lambda t, y: asm1_odes(t, y, y_in, kla, volume),
+            (0.0, dt), y0,
+            method='RK45',
+            rtol=1e-4, atol=1e-6,
+            max_step=dt,
+            dense_output=False,
+        )
+        y_new = np.maximum(sol.y[:, -1], 0.0)
+    except Exception:
+        # Fallback: simple forward Euler
+        dy = asm1_odes(0.0, y0, y_in, kla, volume)
+        y_new = np.maximum(y0 + dy * dt, 0.0)
+
+    y_out = y_state.copy()
+    y_out[:13] = y_new
+    y_out[ITSS] = compute_tss(y_out)
+    y_out[IT]   = float(y_in[IT])    # temperature pass-through
+    y_out[IQ]   = float(y_in[IQ])    # flow conservation
+    return y_out
+
+
+# ---------------------------------------------------------------------------
+# Simplified algebraic Takács settler
+# ---------------------------------------------------------------------------
+
+def settler_algebraic(y_feed, q_r, q_w):
+    """
+    Simplified algebraic secondary clarifier (Takács-based mass balance).
+
+    Computes effluent and return-sludge state vectors using:
+      - Non-settleable fraction for effluent TSS
+      - Mass balance for underflow concentration
+      - Return sludge flow = q_r
+
+    Parameters
+    ----------
+    y_feed : ndarray(16) – Settler feed (state + Q, T)
+    q_r    : float       – Return sludge flow rate [m³/d]
+    q_w    : float       – Waste sludge flow rate  [m³/d]
+
+    Returns
+    -------
+    y_eff    : ndarray(16) – Effluent state
+    y_return : ndarray(16) – Return sludge state
+    """
+    q_in  = float(y_feed[IQ])
+    q_u   = q_r + q_w                           # underflow (return + waste)
+    q_eff = max(q_in - q_u, q_in * 0.05)        # effluent flow
+
+    x_in = compute_tss(y_feed)
+
+    # Effluent TSS: non-settleable fraction plus a small residual
+    x_eff = max(F_NS * max(x_in, 1.0), 0.5)
+
+    # Underflow TSS from mass balance
+    x_under = (q_in * x_in - q_eff * x_eff) / max(q_u, 1.0)
+    x_under = max(x_under, x_in * 1.05)  # underflow must exceed feed
+
+    # Concentration factor for particulates
+    cf = min(x_under / max(x_in, 1e-6), 30.0)
+
+    # Effluent: solubles unchanged, particulates × non-settleable fraction
+    ns = F_NS
+    y_eff = y_feed.copy()
+    y_eff[XI]   *= ns
+    y_eff[XS]   *= ns
+    y_eff[XBH]  *= ns
+    y_eff[XBA]  *= ns
+    y_eff[XP]   *= ns
+    y_eff[XND]  *= ns
+    y_eff[ITSS]  = x_eff
+    y_eff[IQ]    = q_eff
+
+    # Return sludge: concentrated particulates, same solubles as feed
+    y_ret = y_feed.copy()
+    y_ret[XI]   = min(y_feed[XI]  * cf, y_feed[XI]  * 30.0)
+    y_ret[XS]   = min(y_feed[XS]  * cf, y_feed[XS]  * 30.0)
+    y_ret[XBH]  = min(y_feed[XBH] * cf, y_feed[XBH] * 30.0)
+    y_ret[XBA]  = min(y_feed[XBA] * cf, y_feed[XBA] * 30.0)
+    y_ret[XP]   = min(y_feed[XP]  * cf, y_feed[XP]  * 30.0)
+    y_ret[XND]  = min(y_feed[XND] * cf, y_feed[XND] * 30.0)
+    y_ret[ITSS] = x_under
+    y_ret[IQ]   = q_r
+
+    return y_eff, y_ret
+
+
+# ---------------------------------------------------------------------------
+# Main BSM1 simulation function
+# ---------------------------------------------------------------------------
+
+def run_bsm1_simulation(
+    kla3=240.0,
+    kla4=240.0,
+    kla5=84.0,
+    q_in=18446.0,
+    q_r=18446.0,
+    q_w=385.0,
+    do_setpoint=2.0,
+    use_pid=False,
+    n_days=14,
+    dt_hours=1.0,
+):
+    """
+    Run the BSM1 model for `n_days` days and return JSON-serialisable results.
+
+    Flow network (BSM1):
+      Influent + Return sludge + Internal recirculation
+        → R1 (anoxic) → R2 (anoxic) → R3 (aerobic) → R4 (aerobic) → R5 (aerobic)
+        → Splitter (→ settler | → internal recirculation)
+        → Settler → Effluent  &  Return sludge
+
+    Parameters
+    ----------
+    kla3..5    : KLa coefficients for reactors 3/4/5  [d⁻¹]
+    q_in       : Influent flow rate                   [m³/d]
+    q_r        : Return sludge flow rate              [m³/d]
+    q_w        : Waste sludge flow rate               [m³/d]
+    do_setpoint: DO set point for reactor 4 PID       [mg/L]
+    use_pid    : If True, PID controls kla4
+    n_days     : Simulation duration                  [d]
+    dt_hours   : Integration timestep                 [h]
+
+    Returns
+    -------
+    JSON string with keys: times, snh, sno, tss, cod, do (list of 5), final
+    """
+    klas   = [0.0, 0.0, float(kla3), float(kla4), float(kla5)]
+    q_intr = 3.0 * float(q_in)   # internal recirculation (BSM1 default = 3×Qin)
+    q_in   = float(q_in)
+    q_r    = float(q_r)
+    q_w    = float(q_w)
+
+    dt     = float(dt_hours) / 24.0          # [d]
+    n_steps = max(1, int(round(n_days / dt)))
+
+    # --- Initialise reactor states ---
+    q_total = q_in + q_r + q_intr
+    y_states = []
+    for r in range(5):
+        y0 = _SS_INIT[r].copy()
+        y0[IQ] = q_total
+        y_states.append(y0)
+
+    # Initial return sludge and internal recirculation
+    y_return = y_states[4].copy()
+    y_return[XI]  *= 3.0; y_return[XS]  *= 3.0
+    y_return[XBH] *= 3.0; y_return[XBA] *= 3.0
+    y_return[XP]  *= 3.0; y_return[XND] *= 3.0
+    y_return[ITSS] = compute_tss(y_return)
+    y_return[IQ]   = q_r
+
+    # Influent state vector
+    y_inf = BSM1_INFLUENT_BASE.copy()
+    y_inf[IQ] = q_in
+
+    # --- PID state ---
+    # PI controller for dissolved oxygen in reactor 4 (BSM1/BSM2 reference parameterisation).
+    # Operating offset = 120 d⁻¹ (nominal KLa at DO setpoint = 2 mg/L).
+    # K = 25, T_i = 0.1 day (scaled from the 1-min BSM2 value for the 1-hour web timestep).
+    pid_integral  = 0.0
+    pid_prev_err  = 0.0
+    PID_K   = 25.0    # amplification (identical to BSM2 aerationcontrolinit.KSO4)
+    PID_TI  = 0.1     # integral time constant [d] (2.4 h; tuned for 1-h web timestep)
+    PID_KP  = PID_K
+    PID_KI  = PID_K / PID_TI   # = 250 d⁻¹
+    PID_KD  = 0.0
+    PID_OFFSET = 120.0          # BSM1/BSM2 nominal KLa at setpoint (aerationcontrolinit.KLA4OFFSET)
+
+    # --- Storage ---
+    MAX_STORAGE_POINTS = 300  # maximum number of downsampled output points
+    n_store  = max(1, n_steps // MAX_STORAGE_POINTS)
+    store_t  = []
+    store_snh, store_sno, store_tss, store_cod = [], [], [], []
+    store_do = [[] for _ in range(5)]
+
+    y_eff = y_states[4].copy()  # initial placeholder
+
+    for i in range(n_steps):
+        t = i * dt
+
+        # ── PID controller for reactor 4 dissolved oxygen ──────────────────
+        kla4_used = float(kla4)
+        if use_pid:
+            so_r4   = float(y_states[3][SO])
+            err     = do_setpoint - so_r4
+            pid_integral += err * dt
+            # Anti-windup: clamp integral so KLa stays within [0, 360]
+            max_int = (360.0 - PID_OFFSET) / PID_KI
+            pid_integral = np.clip(pid_integral, -max_int, max_int)
+            d_term        = (err - pid_prev_err) / dt if dt > 0 else 0.0
+            pid_prev_err  = err
+            kla4_pid      = PID_OFFSET + PID_KP * err + PID_KI * pid_integral + PID_KD * d_term
+            kla4_used     = float(np.clip(kla4_pid, 0.0, 360.0))
+        klas_step = [klas[0], klas[1], klas[2], kla4_used, klas[4]]
+
+        # ── Mix influent + return sludge + internal recirculation ──────────
+        y_intr_feed = y_states[4].copy()
+        y_intr_feed[IQ] = q_intr
+        y_in1 = mix_streams(y_inf, y_return, y_intr_feed)
+
+        # ── Step reactors in series ────────────────────────────────────────
+        y_outs = [None] * 5
+        y_ins  = [None] * 5
+        y_ins[0] = y_in1
+        for r in range(5):
+            if r > 0:
+                y_ins[r] = y_outs[r - 1].copy()
+            y_outs[r] = step_reactor(y_states[r], y_ins[r], klas_step[r], BSM1_VOLS[r], dt)
+
+        # ── Splitter after R5: settler feed + internal recirculation ───────
+        q_r5 = float(y_outs[4][IQ])
+        q_settler_feed = max(q_r5 - q_intr, q_in + q_r)
+        y_settler_feed = y_outs[4].copy()
+        y_settler_feed[IQ] = q_settler_feed
+
+        # ── Settler ────────────────────────────────────────────────────────
+        y_eff, y_return_new = settler_algebraic(y_settler_feed, q_r, q_w)
+
+        # ── Update state ───────────────────────────────────────────────────
+        y_states = y_outs
+        y_return = y_return_new
+
+        # ── Store results (downsampled) ────────────────────────────────────
+        if i % n_store == 0:
+            store_t.append(round(t, 4))
+            store_snh.append(round(max(float(y_eff[SNH]), 0.0), 4))
+            store_sno.append(round(max(float(y_eff[SNO]), 0.0), 4))
+            store_tss.append(round(max(float(y_eff[ITSS]), 0.0), 3))
+            # Simplified COD = SI + SS + 1.48*(XI + XBH + XBA + XP) + XS
+            cod = (y_eff[SI] + y_eff[SS]
+                   + 1.48 * (y_eff[XI] + y_eff[XBH] + y_eff[XBA] + y_eff[XP])
+                   + y_eff[XS])
+            store_cod.append(round(max(float(cod), 0.0), 3))
+            for r in range(5):
+                store_do[r].append(round(max(float(y_outs[r][SO]), 0.0), 4))
+
+    # ── Final performance metrics ──────────────────────────────────────────
+    snh_f = max(float(y_eff[SNH]), 0.0)
+    sno_f = max(float(y_eff[SNO]), 0.0)
+    tss_f = max(float(y_eff[ITSS]), 0.0)
+    cod_f = max(float(y_eff[SI] + y_eff[SS]
+                       + 1.48 * (y_eff[XI] + y_eff[XBH] + y_eff[XBA] + y_eff[XP])
+                       + y_eff[XS]), 0.0)
+    # EQI (simplified weighted sum, loosely based on BSM1 definition)
+    eqi   = 2.0 * tss_f + cod_f + 30.0 * snh_f + 10.0 * sno_f
+
+    return json.dumps({
+        'times': store_t,
+        'snh':   store_snh,
+        'sno':   store_sno,
+        'tss':   store_tss,
+        'cod':   store_cod,
+        'do':    [list(store_do[r]) for r in range(5)],
+        'final': {
+            'snh': round(snh_f, 3),
+            'sno': round(sno_f, 3),
+            'tss': round(tss_f, 3),
+            'cod': round(cod_f, 3),
+            'eqi': round(eqi, 1),
+        },
+    })
+  </script>
+
+  <script>
+  // Expose the Python code stored in the <script> tag to the JS runtime
+  const PYCODE = document.getElementById('py-sim-code').textContent;
+  </script>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
