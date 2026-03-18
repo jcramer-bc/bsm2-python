@@ -1222,10 +1222,17 @@ def run_bsm1_simulation(
     y_inf[IQ] = q_in
 
     # --- PID state ---
+    # PI controller for dissolved oxygen in reactor 4 (BSM1/BSM2 reference parameterisation).
+    # Operating offset = 120 d⁻¹ (nominal KLa at DO setpoint = 2 mg/L).
+    # K = 25, T_i = 0.1 day (scaled from the 1-min BSM2 value for the 1-hour web timestep).
     pid_integral  = 0.0
     pid_prev_err  = 0.0
-    kla4_current  = float(kla4)
-    PID_KP, PID_KI, PID_KD = 25.0, 0.5, 0.0   # BSM1-style PID gains
+    PID_K   = 25.0    # amplification (identical to BSM2 aerationcontrolinit.KSO4)
+    PID_TI  = 0.1     # integral time constant [d] (2.4 h; tuned for 1-h web timestep)
+    PID_KP  = PID_K
+    PID_KI  = PID_K / PID_TI   # = 250 d⁻¹
+    PID_KD  = 0.0
+    PID_OFFSET = 120.0          # BSM1/BSM2 nominal KLa at setpoint (aerationcontrolinit.KLA4OFFSET)
 
     # --- Storage ---
     MAX_STORAGE_POINTS = 300  # maximum number of downsampled output points
@@ -1240,15 +1247,17 @@ def run_bsm1_simulation(
         t = i * dt
 
         # ── PID controller for reactor 4 dissolved oxygen ──────────────────
-        kla4_used = kla4_current
+        kla4_used = float(kla4)
         if use_pid:
             so_r4   = float(y_states[3][SO])
             err     = do_setpoint - so_r4
             pid_integral += err * dt
-            pid_integral  = np.clip(pid_integral, -200.0, 200.0)
+            # Anti-windup: clamp integral so KLa stays within [0, 360]
+            max_int = (360.0 - PID_OFFSET) / PID_KI
+            pid_integral = np.clip(pid_integral, -max_int, max_int)
             d_term        = (err - pid_prev_err) / dt if dt > 0 else 0.0
             pid_prev_err  = err
-            kla4_pid      = kla4_current + PID_KP * err + PID_KI * pid_integral + PID_KD * d_term
+            kla4_pid      = PID_OFFSET + PID_KP * err + PID_KI * pid_integral + PID_KD * d_term
             kla4_used     = float(np.clip(kla4_pid, 0.0, 360.0))
         klas_step = [klas[0], klas[1], klas[2], kla4_used, klas[4]]
 
